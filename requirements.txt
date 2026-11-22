@@ -1,0 +1,1 @@
+tiktoken>=0.7  # o200k_base token counts for chunk sizing
