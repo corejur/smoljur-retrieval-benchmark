@@ -1,0 +1,12 @@
+{
+  "model": "deepseek-flash",
+  "backend": "deepseek",
+  "max_input_tokens": 40960,
+  "max_new_tokens": 50,
+  "extra_body": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "base_url": "https://api.deepseek.com"
+}

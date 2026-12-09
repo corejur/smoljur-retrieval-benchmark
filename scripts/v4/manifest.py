@@ -24,6 +24,7 @@ VALID: tuple[str, ...] = (
     "scripts/v4/offsets.py",
     "scripts/v4/cleaning.py",
     "scripts/v4/questions.py",
+    "scripts/v4/query_text.py",
     "scripts/v4/chunking.py",
     "scripts/v4/ground_truth.py",
     "scripts/v4/streams.py",
@@ -46,7 +47,8 @@ REUSED: dict[str, str] = {
     "scripts/v4/source_normalization.py": "one HTML parse yielding text and citation spans",
     "scripts/v4/legal_recursive.py": (
         "structure-aware chunk splitting; extended with an optional is_heading "
-        "hook that defaults to the v1-v3 rules, so v1-v3 output is unchanged"
+        "hook that defaults to the v1-v3 rules, and keeps page-separator lines "
+        "that carry content (v1-v3 dropped them whole)"
     ),
 }
 
