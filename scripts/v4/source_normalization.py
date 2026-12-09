@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Sequence
@@ -128,3 +130,36 @@ def normalize_source_html(document_html: str) -> NormalizedSource:
             for citation_id, (start, end) in ranges.items()
         },
     )
+
+
+_CLEAN_TEXT_MARKER = re.compile(r"^\[(p-\d+)\] ?", re.MULTILINE)
+
+
+def has_paragraph_markers(text: str) -> bool:
+    """Whether `text` is a clean-text release, in which citable paragraphs start a line with `[p-N]`."""
+    return _CLEAN_TEXT_MARKER.search(text) is not None
+
+
+def clean_text_to_html(text: str) -> str:
+    """The document viewer HTML of a clean text whose paragraphs start with `[p-N]` markers.
+
+    Later releases of the redator splits carry each document as clean text, `[p-12] texto…`, instead of the
+    PDF-extraction HTML `<p id="p-12">texto…</p>`. Each marked paragraph becomes that element, HTML-escaped, so
+    `normalize_source_html` cleans, cites and chunks it as before. Text before the first marker becomes a paragraph
+    without an ID: kept, but citable by nothing.
+    """
+    markers = list(_CLEAN_TEXT_MARKER.finditer(text))
+    paragraphs: list[tuple[str | None, str]] = []
+    preamble = text[: markers[0].start()] if markers else text
+    if preamble.strip():
+        paragraphs.append((None, preamble))
+    for marker, following in zip(markers, [*markers[1:], None]):
+        body = text[marker.end() : following.start() if following else len(text)]
+        paragraphs.append((marker.group(1), body.removesuffix("\n")))
+    elements = [
+        f'<p class="doc-paragraph" id="{citation_id}">{html.escape(body, quote=False)}</p>'
+        if citation_id
+        else f'<p class="doc-paragraph">{html.escape(body, quote=False)}</p>'
+        for citation_id, body in paragraphs
+    ]
+    return '<div id="docViewer" class="doc-viewer">' + "\n".join(elements) + "</div>"

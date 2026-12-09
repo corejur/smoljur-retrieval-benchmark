@@ -105,15 +105,36 @@ def test_short_prose_tail_is_merged_with_preceding_table_context() -> None:
 
 
 def test_page_separator_is_removed_and_is_a_hard_boundary() -> None:
-    text = "Primeiro documento.\nPÁGINA DE SEPARAÇÃO\nSegundo documento."
+    text = (
+        "Primeiro documento.\nPÁGINA DE SEPARAÇÃO\nSegundo documento.\n"
+        "PÁGINA DE SEPARAÇÃO (Gerada automaticamente pelo sistema.)\nTerceiro documento."
+    )
     chunks = chunk_document(
         {"document_id": "doc-3", "text": text},
         CharacterLengthCounter(),
         config(max_words=128, target_words=100),
     )
 
-    assert len(chunks) == 2
+    assert len(chunks) == 3
     assert all("PÁGINA DE SEPARAÇÃO" not in chunk.text for chunk in chunks)
+
+
+def test_a_separator_line_with_content_keeps_its_content_in_the_next_document() -> None:
+    # PDF extraction can run the separator page and the next document's first lines together into one line;
+    # only a bare marker is noise.
+    joined = (
+        "PÁGINA DE SEPARAÇÃO (Gerada automaticamente pelo sistema.) Tipo documento: PETIÇÃO INICIAL "
+        "EXCELENTÍSSIMO SENHOR JUIZ. MARIA SOUZA, brasileira"
+    )
+    text = f"Primeiro documento.\n{joined}\nSegundo documento."
+    chunks = chunk_document(
+        {"document_id": "doc-4", "text": text},
+        CharacterLengthCounter(),
+        config(max_words=512, target_words=400),
+    )
+
+    assert [chunk.text for chunk in chunks] == ["Primeiro documento.", f"{joined}\nSegundo documento."]
+    assert text[chunks[1].start_offset : chunks[1].end_offset] == chunks[1].text
 
 
 def test_invalid_configuration_is_rejected() -> None:
@@ -123,3 +144,23 @@ def test_invalid_configuration_is_rejected() -> None:
             CharacterLengthCounter(),
             ChunkingConfig(target_words=10, overlap_words=10),
         )
+
+
+
+class LeadingSpaceMergesCounter:
+    """Like o200k on " contrato": a leading space merges with the next characters, so stripping adds a unit."""
+
+    def count(self, text: str) -> int:
+        return max(len(text) - 2, 0) if text.startswith(" ") else len(text)
+
+
+def test_a_long_unbroken_run_after_a_short_lead_in_stays_within_max_words() -> None:
+    text = "Fls. 12 " + "x" * 200
+    chunks = chunk_document(
+        {"document_id": "doc-1", "text": text},
+        LeadingSpaceMergesCounter(),
+        config(),
+    )
+
+    assert all(chunk.word_count <= 64 for chunk in chunks)
+    assert "".join(chunk.text for chunk in chunks).count("x") >= 200

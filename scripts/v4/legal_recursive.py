@@ -25,6 +25,13 @@ _HARD_BOUNDARY = re.compile(
     r")",
     re.IGNORECASE,
 )
+#: A page-separator line holding nothing but the marker: pure noise, dropped.
+#: A longer one is kept - PDF extraction can run the separator page and the
+#: next document's opening lines together into one line.
+_BARE_SEPARATOR = re.compile(
+    r"PÁGINA DE SEPARAÇÃO\s*(?:\(Gerada automaticamente pelo sistema\.?\))?",
+    re.IGNORECASE,
+)
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?;:])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9(\[])")
 _TABLE_SEPARATOR = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+$")
 
@@ -146,6 +153,8 @@ def _segments(
             flush()
             section = ""
             region += 1
+            if not _BARE_SEPARATOR.fullmatch(line.text):
+                current.append(line)
             continue
         if _HARD_BOUNDARY.match(line.text) and current:
             flush()
@@ -222,6 +231,18 @@ def _word_window_fallback(
             span.text, local_start, counter, config.max_words
         )
         value = span.text[local_start:local_end].strip()
+        if value and _unit_count(counter, value) > config.max_words:
+            # Measured with its leading whitespace, a piece can run one unit
+            # over once stripped (" contrato" may be one token, "contrato"
+            # two). Measure again from the first non-space character; pieces
+            # that fit keep their boundaries.
+            visible = local_start + len(span.text[local_start:local_end]) - len(
+                span.text[local_start:local_end].lstrip()
+            )
+            local_end = _largest_prefix(
+                span.text, visible, counter, config.max_words
+            )
+            value = span.text[local_start:local_end].strip()
         if value:
             leading = len(span.text[local_start:local_end]) - len(
                 span.text[local_start:local_end].lstrip()
